@@ -1,0 +1,29 @@
+# Python cache/bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Build/distribution artifacts
+build/
+dist/
+*.spec
+
+# Generated runtime/output files
+enemy_abilities_report.html
+last_match_cache/
+
+# Large downloaded game data (regenerable)
+data/data_dragon/
+
+# Optional local test output
+data/test_session/
+
+# IDE/system noise
+.vscode/
+.DS_Store
+Thumbs.db

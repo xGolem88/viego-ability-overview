@@ -1,0 +1,82 @@
+import base64
+import os
+import requests
+import urllib3
+import json
+
+# Disable warnings about self-signed certs since LCU uses HTTPS with a self-signed certificate
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
+
+class LockfileNotGeneratedError(FileNotFoundError):
+    """Raised when the League lockfile has not been generated yet."""
+
+class LCUConnector:
+    def __init__(self, lockfile_path):
+        self.lockfile_path = lockfile_path
+        self.refresh()  # read lockfile + build auth
+
+    def read_lockfile(self):
+        if not os.path.exists(self.lockfile_path):
+            raise LockfileNotGeneratedError(
+                f"Lockfile not found at '{self.lockfile_path}'. Start League of Legends and wait for the lockfile to be generated."
+            )
+
+        with open(self.lockfile_path, "r") as f:
+            data = f.read().split(":")
+            if len(data) < 4:
+                raise ValueError(
+                    f"Invalid lockfile format in '{self.lockfile_path}'."
+                )
+            return {
+                "port": data[2],
+                "password": data[3]
+            }
+
+    def build_auth(self, password):
+        auth_str = f"riot:{password}"
+        b64 = base64.b64encode(auth_str.encode()).decode()
+        return {"Authorization": f"Basic {b64}"}
+    
+    def get_my_puuid(self):
+        response = self.request("/lol-summoner/v1/current-summoner")
+        response.raise_for_status()
+        data = response.json()
+        return data.get("puuid")
+
+    def refresh(self):
+        lock = self.read_lockfile()
+        self.port = lock["port"]
+        self.headers = self.build_auth(lock["password"])
+
+    def request(self, endpoint):
+        url = f"https://127.0.0.1:{self.port}{endpoint}"
+        return requests.get(url, headers=self.headers, verify=False)
+    
+    def get_phase(self):
+        return self.request("/lol-gameflow/v1/gameflow-phase").json()
+    
+    def get_session_data(self):
+        return self.request("/lol-gameflow/v1/session").json()
+    
+    def get_latest_champion_data(self, ddragon_version="16.7.1"):
+        # Get latest champion list from DDragon
+        ddragon_url = f"https://ddragon.leagueoflegends.com/cdn/{ddragon_version}/data/en_US/championFull.json"
+        return requests.get(ddragon_url).json()
+        
+class TestLCUConnector:
+    def get_phase(self):
+        return "InProgress"
+    
+    def get_session_data(self):
+        with open('last_match_cache/session_data.json', 'r') as f:
+            return json.load(f)
+        
+    def get_my_puuid(self):
+        my_puuid = "c6a214f6-96e6-5f77-a4e5-67a6c36a999d"
+        return my_puuid
+    
+    def get_latest_champion_data(self):
+        with open('last_match_cache/championFull.json', 'r', encoding="utf-8") as f:
+            champion_data = json.load(f)
+        return champion_data

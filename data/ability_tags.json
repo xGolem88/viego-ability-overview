@@ -1,0 +1,86 @@
+{
+  "Mobility": {
+    "color": "blue",
+    "keywords": [
+      "dash", "dashes",
+      "blink", "blinks",
+      "teleport", "teleports",
+      "jump", "jumps",
+      "leap", "leaps",
+      "lunge", "lunges",
+      "vault", "vaults",
+      "sprint", "sprints",
+      "launches herself", "launches himself",
+      "charges an enemy",
+      "leaps to an enemy",
+      "takes flight",
+      "move speed", "movement speed"
+    ]
+  },
+  "Defensive": {
+    "color": "green",
+    "keywords": [
+      "shield", "shields",
+      "gain shield", "gain shields", "give shield", "gives shield",
+      "gain armor", "gains armor", "bonus armor",
+      "gain magic resist", "gains magic resist", "bonus magic resist",
+      "increased armor", "increased magic resist",
+      "heal", "heals", "healing",
+      "restore health", "restores health",
+      "damage reduction",
+      "invulnerable",
+      "invisible",
+      "invisibility",
+      "camouflage",
+      "camouflaged",
+      "untargetable",
+      "barrier",
+      "absorb", "absorbs"
+    ]
+  },
+  "Hard CC": {
+    "color": "red",
+    "keywords": [
+      "airborne",
+      "charm", "charms",
+      "stun", "stuns", "stunning",
+      "knock up", "knocks up", "knocked up",
+      "knock back", "knocks back",
+      "knockup", "knockups", "knocking",
+      "knockback", "knockbacks",
+      "pull", "pulls", "pulled",
+      "drag", "drags", "dragged",
+      "suppression", "suppressions",
+      "fear", "fears", "fearing",
+      "taunt", "taunts", "taunting",
+      "root", "roots",
+      "immobilize", "immobilizes",
+      "tosses into the air", "tossing them into the air"
+    ]
+  },
+  "Soft CC": {
+    "color": "yellow",
+    "keywords": [
+      "slow", "slows", "slowing", "slowed",
+      "grounded", "grounds",
+      "cripple", "cripples", "crippling",
+      "drowsy",
+      "blind", "blinds", "blinding",
+      "silence", "silences", "silencing",
+      "snare", "snares"
+    ]
+  },
+  "AA Amp": {
+    "color": "gray",
+    "keywords": [
+      "next attack", "next basic attack",
+      "empowered attack",
+      "empowers his next", "empowers her next",
+      "on hit",
+      "bonus attack speed", "increased attack speed",
+      "on-hit",
+      "enhances his next", "enhances her next",
+      "modified attack"
+    ]
+  }
+}
