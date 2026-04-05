@@ -1,3 +1,5 @@
+![Viego 43](docs/img/Viego_43.jpg)
+
 # Viego Ability Overview
 
 Viego Ability Overview is a small desktop tool for League of Legends that watches the current match, detects the enemy team, and generates an HTML overview of the enemy champions' Q, W, and E abilities.
@@ -72,6 +74,10 @@ python viego_ability_overview.py --test
 The generated report is written to:
 
 - `enemy_abilities_report.html`
+
+## Screenshot
+
+![Viego Ability Overview output](docs/img/outcome-screenshot.png)
 
 ## Current State
 
