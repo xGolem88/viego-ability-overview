@@ -75,9 +75,9 @@ def load_match_details(lcu, log=print, record=False):
 
     return enemies, self_info
 
-def get_enemy_abilities(enemy_names, champion_data):
+def get_enemy_abilities(enemy_names, champion_data, include_ultimates=False):
     """
-    Extract Q, W, E ability info for each enemy champion.
+    Extract Q, W, E (and optionally R) ability info for each enemy champion.
     Returns a dict with champion name as key and abilities list as value.
     """
     abilities_info = {}
@@ -90,9 +90,9 @@ def get_enemy_abilities(enemy_names, champion_data):
         champ_data = champion_data['data'][champ_name]
         spells = champ_data.get('spells', [])
         
-        # Extract Q, W, E (first 3 abilities, skip R which is index 3)
+        # Extract Q, W, E and optionally R
         abilities = []
-        ability_keys = ['Q', 'W', 'E']
+        ability_keys = ['Q', 'W', 'E', 'R'] if include_ultimates else ['Q', 'W', 'E']
         
         for i, key in enumerate(ability_keys):
             if i < len(spells):
@@ -163,8 +163,9 @@ def wait_for_client(stop_event=None, log=print, lockfile_path=LOCKFILE_PATH):
             log("Interrupted while waiting for client.")
             raise
 
-def watch_game(lcu, stop_event=None, log=print, record=False, lockfile_path=LOCKFILE_PATH):
+def watch_game(lcu, stop_event=None, log=print, record=False, lockfile_path=LOCKFILE_PATH, on_game_found=None):
     last_phase = None
+    game_in_progress = False
 
     try:
         while not (stop_event and stop_event.is_set()):
@@ -178,12 +179,18 @@ def watch_game(lcu, stop_event=None, log=print, record=False, lockfile_path=LOCK
                         log(f"Current phase: {phase}...")
                     last_phase = phase
 
-                if phase in ("LoadingScreen", "InProgress"):
+                if not game_in_progress and phase in ("LoadingScreen", "InProgress"):
                     log("Game loading! Fetching enemy champs...")
                     enemies, self_info = load_match_details(lcu, log=log, record=record)
-                    
-                    return enemies, self_info  # return enemies and self info when done
+                    game_in_progress = True
+                    if on_game_found:
+                        on_game_found((enemies, self_info))
+                    else:
+                        return enemies, self_info
 
+                if game_in_progress and phase not in ("LoadingScreen", "InProgress"):
+                    game_in_progress = False
+                    log("Game ended. Watching for next game...")
 
             except ConnectionError:
                 log("Connection lost. Waiting for League client to reopen...")
@@ -226,7 +233,7 @@ def initialize_lcu_and_data(
     return lcu, champion_data
 
 
-def build_and_open_report(champion_data, result, log=print, ddragon_version=DDRAGON_VERSION):
+def build_and_open_report(champion_data, result, log=print, ddragon_version=DDRAGON_VERSION, include_ultimates=False):
     if result is None:
         log("No match details fetched. Exiting.")
         return
@@ -255,7 +262,7 @@ def build_and_open_report(champion_data, result, log=print, ddragon_version=DDRA
     log(f"Enemy champions: {enemy_names}")
     log(f"You are playing: {self_champion_name} (Skin ID: {self_info['skin_id']})")
 
-    abilities_info = get_enemy_abilities(enemy_names, champion_data)
+    abilities_info = get_enemy_abilities(enemy_names, champion_data, include_ultimates=include_ultimates)
     ability_tags = load_ability_tags('data/ability_tags.json', log=log)
 
     for _, abilities in abilities_info.items():
@@ -280,6 +287,7 @@ def main():
     parser.add_argument('--no-gui', action='store_true', help='Run in terminal-only mode without control window')
     parser.add_argument('--record', action='store_true', help='Record session/champion cache JSON files into last_match_cache')
     parser.add_argument('--lockfile-path', default=LOCKFILE_PATH, help='Path to League lockfile (default: C:\\Riot Games\\League of Legends\\lockfile)')
+    parser.add_argument('--include-ultimates', action='store_true', help='Include R (ultimate) ability in the report')
     args = parser.parse_args()
 
     initialize = partial(
@@ -293,8 +301,11 @@ def main():
     if args.no_gui:
         lcu, champion_data = initialize(test_mode=args.test, log=print, lockfile_path=args.lockfile_path)
         print("Starting to watch the client for game phases...")
-        result = watch(lcu, log=print, lockfile_path=args.lockfile_path)
-        report(champion_data, result, log=print)
+
+        def on_game_found(result):
+            report(champion_data, result, log=print, include_ultimates=args.include_ultimates)
+
+        watch(lcu, log=print, lockfile_path=args.lockfile_path, on_game_found=on_game_found)
         return
 
     app = ControlGUI(

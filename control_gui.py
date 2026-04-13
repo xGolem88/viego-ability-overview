@@ -41,6 +41,7 @@ class ControlGUI:
         self.stop_event = threading.Event()
         self.is_closing = False
         self.flush_job = None
+        self.include_ultimates = tk.BooleanVar(value=False)
 
         toolbar = tk.Frame(self.root, bg=self.colors["panel"], highlightthickness=1, highlightbackground=self.colors["border"])
         toolbar.pack(fill=tk.X, padx=12, pady=(12, 8))
@@ -128,6 +129,34 @@ class ControlGUI:
             bg=self.colors["panel"],
         )
         mode_label.pack(side=tk.LEFT, padx=(14, 0), pady=10)
+
+        options_frame = tk.Frame(self.root, bg=self.colors["panel"], highlightthickness=1, highlightbackground=self.colors["border"])
+        options_frame.pack(fill=tk.X, padx=12, pady=(0, 8))
+
+        options_caption = tk.Label(
+            options_frame,
+            text="Options:",
+            font=("Segoe UI", 9, "bold"),
+            fg=self.colors["muted"],
+            bg=self.colors["panel"],
+        )
+        options_caption.pack(side=tk.LEFT, padx=(10, 6), pady=8)
+
+        self.ultimates_check = tk.Checkbutton(
+            options_frame,
+            text="Include Ultimates",
+            variable=self.include_ultimates,
+            font=self.font_main,
+            fg=self.colors["text"],
+            bg=self.colors["panel"],
+            activeforeground=self.colors["text"],
+            activebackground=self.colors["panel"],
+            selectcolor=self.colors["bg"],
+            relief=tk.FLAT,
+            bd=0,
+            cursor="hand2",
+        )
+        self.ultimates_check.pack(side=tk.LEFT, padx=(10, 0), pady=8)
 
         path_frame = tk.Frame(self.root, bg=self.colors["panel"], highlightthickness=1, highlightbackground=self.colors["border"])
         path_frame.pack(fill=tk.X, padx=12, pady=(0, 8))
@@ -289,15 +318,18 @@ class ControlGUI:
                 lockfile_path=self.lockfile_path,
             )
             self.log("Starting to watch the client for game phases...")
-            result = self.watch_fn(
+
+            def on_game_found(result):
+                if not self.stop_event.is_set():
+                    self.report_fn(champion_data, result, log=self.log, include_ultimates=self.include_ultimates.get())
+
+            self.watch_fn(
                 lcu,
                 stop_event=self.stop_event,
                 log=self.log,
                 lockfile_path=self.lockfile_path,
+                on_game_found=on_game_found,
             )
-
-            if not self.stop_event.is_set() and result is not None:
-                self.report_fn(champion_data, result, log=self.log)
         except Exception as e:
             self.log(f"Error: {e}")
         finally:
