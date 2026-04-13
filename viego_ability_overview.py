@@ -12,6 +12,13 @@ from html_generator import generate_html_report
 # --- CONFIG ---
 LOCKFILE_PATH = r"C:\Riot Games\League of Legends\lockfile"
 DDRAGON_VERSION = "16.7.1"
+DEFAULT_KD_OUTPUT_DIR = os.path.join(
+    os.environ.get("USERPROFILE") or os.path.expanduser("~"),
+    "Documents",
+    "League of Legends",
+    "Replays",
+    "kd_events",
+)
 TAG_DISPLAY_ORDER = [
     "Mobility",
     "Defensive",
@@ -36,6 +43,37 @@ def save_last_match_cache(filename, payload, log=print):
     with open(target_path, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
     log(f"Recorded cache: {target_path}")
+
+
+def save_kd_events_file(match_id, summoner_name, kills, deaths, output_dir, log=print):
+    os.makedirs(output_dir, exist_ok=True)
+    filename = f"kd_events_{match_id}.json"
+    payload = {
+        "match_id": match_id,
+        "summoner_name": summoner_name,
+        "kill_times": sorted(kills),
+        "death_times": sorted(deaths),
+        "generated_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    }
+    target_path = os.path.join(output_dir, filename)
+    with open(target_path, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, indent=2)
+    log(f"Saved K/D events: {target_path}")
+
+
+def get_match_type_label(game_data):
+    queue_data = game_data.get("queue", {}) if isinstance(game_data, dict) else {}
+
+    for key in ("shortName", "name", "description", "type"):
+        value = queue_data.get(key)
+        if value:
+            return str(value)
+
+    if game_data.get("isCustomGame"):
+        return "Custom"
+
+    game_mode = game_data.get("gameMode")
+    return str(game_mode) if game_mode else "Unknown"
 
 
 def load_match_details(lcu, log=print, record=False):
@@ -68,10 +106,17 @@ def load_match_details(lcu, log=print, record=False):
     if my_selection:
         self_info = {
             "champion_id": my_selection.get("championId"),
-            "skin_id": my_selection.get("selectedSkinIndex", 0)
+            "skin_id": my_selection.get("selectedSkinIndex", 0),
+            "match_id": game_data.get("gameId"),
+            "match_type": get_match_type_label(game_data),
         }
     else:
-        self_info = {"champion_id": None, "skin_id": 0}
+        self_info = {
+            "champion_id": None,
+            "skin_id": 0,
+            "match_id": game_data.get("gameId"),
+            "match_type": get_match_type_label(game_data),
+        }
 
     return enemies, self_info
 
@@ -163,9 +208,23 @@ def wait_for_client(stop_event=None, log=print, lockfile_path=LOCKFILE_PATH):
             log("Interrupted while waiting for client.")
             raise
 
-def watch_game(lcu, stop_event=None, log=print, record=False, lockfile_path=LOCKFILE_PATH, on_game_found=None):
+def watch_game(
+    lcu,
+    stop_event=None,
+    log=print,
+    record=False,
+    lockfile_path=LOCKFILE_PATH,
+    on_game_found=None,
+    save_kd_events=False,
+    kd_output_dir=DEFAULT_KD_OUTPUT_DIR,
+):
     last_phase = None
     game_in_progress = False
+    seen_event_ids = set()
+    kill_times = []
+    death_times = []
+    summoner_name = None
+    current_match_id = None
 
     try:
         while not (stop_event and stop_event.is_set()):
@@ -183,13 +242,67 @@ def watch_game(lcu, stop_event=None, log=print, record=False, lockfile_path=LOCK
                     log("Game loading! Fetching enemy champs...")
                     enemies, self_info = load_match_details(lcu, log=log, record=record)
                     game_in_progress = True
+                    seen_event_ids = set()
+                    kill_times = []
+                    death_times = []
+                    current_match_id = self_info.get("match_id") if self_info else None
+                    if save_kd_events:
+                        try:
+                            summoner_name = lcu.get_current_summoner_name()
+                        except Exception as e:
+                            summoner_name = None
+                            log(f"Warning: could not fetch current summoner name for K/D capture: {e}")
                     if on_game_found:
                         on_game_found((enemies, self_info))
                     else:
                         return enemies, self_info
 
+                if game_in_progress and save_kd_events:
+                    try:
+                        events_data = lcu.get_live_events()
+                        events = events_data.get("Events", []) if isinstance(events_data, dict) else []
+                        for event in events:
+                            event_id = event.get("EventID")
+                            if event_id in seen_event_ids:
+                                continue
+                            seen_event_ids.add(event_id)
+
+                            if event.get("EventName") != "ChampionKill":
+                                continue
+
+                            event_time = float(event.get("EventTime", 0.0))
+                            killer_name = event.get("KillerName")
+                            victim_name = event.get("VictimName")
+
+                            if summoner_name and killer_name == summoner_name:
+                                kill_times.append(event_time)
+                            if summoner_name and victim_name == summoner_name:
+                                death_times.append(event_time)
+                    except Exception:
+                        # Live Client events can be temporarily unavailable during transitions.
+                        pass
+
                 if game_in_progress and phase not in ("LoadingScreen", "InProgress"):
+                    if save_kd_events and current_match_id:
+                        save_kd_events_file(
+                            current_match_id,
+                            summoner_name,
+                            kill_times,
+                            death_times,
+                            kd_output_dir,
+                            log=log,
+                        )
+                        success, status_code, _ = lcu.download_replay(current_match_id)
+                        if success:
+                            log(f"Triggered replay download for match {current_match_id} (status {status_code}).")
+                        else:
+                            log(f"Replay download trigger failed for match {current_match_id} (status {status_code}).")
+
                     game_in_progress = False
+                    seen_event_ids = set()
+                    kill_times = []
+                    death_times = []
+                    current_match_id = None
                     log("Game ended. Watching for next game...")
 
             except ConnectionError:
@@ -261,6 +374,7 @@ def build_and_open_report(champion_data, result, log=print, ddragon_version=DDRA
 
     log(f"Enemy champions: {enemy_names}")
     log(f"You are playing: {self_champion_name} (Skin ID: {self_info['skin_id']})")
+    log(f"Match type: {self_info.get('match_type', 'Unknown')}")
 
     abilities_info = get_enemy_abilities(enemy_names, champion_data, include_ultimates=include_ultimates)
     ability_tags = load_ability_tags('data/ability_tags.json', log=log)
@@ -275,6 +389,7 @@ def build_and_open_report(champion_data, result, log=print, ddragon_version=DDRA
         self_champion_name,
         self_info["skin_id"],
         ability_tags,
+        match_type=self_info.get("match_type"),
         ddragon_version=ddragon_version,
     )
     log("HTML report generated and opened in your default browser.")
@@ -288,6 +403,8 @@ def main():
     parser.add_argument('--record', action='store_true', help='Record session/champion cache JSON files into last_match_cache')
     parser.add_argument('--lockfile-path', default=LOCKFILE_PATH, help='Path to League lockfile (default: C:\\Riot Games\\League of Legends\\lockfile)')
     parser.add_argument('--include-ultimates', action='store_true', help='Include R (ultimate) ability in the report')
+    parser.add_argument('--save-kd-events', action='store_true', help='Save kills/deaths timestamps at game end and trigger replay download')
+    parser.add_argument('--kd-output-dir', default=DEFAULT_KD_OUTPUT_DIR, help='Output directory for saved K/D event JSON files')
     args = parser.parse_args()
 
     initialize = partial(
@@ -305,7 +422,14 @@ def main():
         def on_game_found(result):
             report(champion_data, result, log=print, include_ultimates=args.include_ultimates)
 
-        watch(lcu, log=print, lockfile_path=args.lockfile_path, on_game_found=on_game_found)
+        watch(
+            lcu,
+            log=print,
+            lockfile_path=args.lockfile_path,
+            on_game_found=on_game_found,
+            save_kd_events=args.save_kd_events,
+            kd_output_dir=args.kd_output_dir,
+        )
         return
 
     app = ControlGUI(

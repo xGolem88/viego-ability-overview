@@ -1,7 +1,14 @@
 import webbrowser
 import os
 
-def generate_html_report(abilities_info, self_champion_name=None, skin_id=0, ability_tags=None, ddragon_version="16.7.1"):
+def generate_html_report(
+    abilities_info,
+    self_champion_name=None,
+    skin_id=0,
+    ability_tags=None,
+    match_type=None,
+    ddragon_version="16.7.1",
+):
     """Generate an HTML report with champion abilities and open in browser"""
 
     # Determine which champion icon to show in header
@@ -16,6 +23,8 @@ def generate_html_report(abilities_info, self_champion_name=None, skin_id=0, abi
         notice_html = """
         <div class=\"not-ruined-king-notice\">Unfortunately, you are not the Ruined King today.<br>Anyway, here some info on your enemies...</div>
         """
+
+    match_type_text = match_type if match_type else "Unknown"
     
     html_content = f"""
     <!DOCTYPE html>
@@ -69,8 +78,9 @@ def generate_html_report(abilities_info, self_champion_name=None, skin_id=0, abi
             }}
             .not-ruined-king-notice {{
                 position: fixed;
-                top: 20px;
-                left: 300px;
+                top: 22px;
+                left: 50%;
+                transform: translateX(calc(-100% - 290px));
                 max-width: 360px;
                 padding: 10px 14px;
                 background: rgba(0, 0, 0, 0.6);
@@ -81,6 +91,21 @@ def generate_html_report(abilities_info, self_champion_name=None, skin_id=0, abi
                 text-align: center;
                 z-index: 10;
                 backdrop-filter: blur(4px);
+            }}
+            .match-type-badge {{
+                position: fixed;
+                top: 30px;
+                left: 50%;
+                transform: translateX(290px);
+                padding: 8px 14px;
+                background: rgba(0, 0, 0, 0.6);
+                color: #ffffff;
+                border: 1px solid rgba(255, 255, 255, 0.35);
+                border-radius: 8px;
+                font-size: 13px;
+                z-index: 10;
+                backdrop-filter: blur(4px);
+                white-space: nowrap;
             }}
             .content {{
                 grid-area: content;
@@ -192,6 +217,7 @@ def generate_html_report(abilities_info, self_champion_name=None, skin_id=0, abi
     </head>
     <body>
         {notice_html}
+        <div class="match-type-badge">{match_type_text}</div>
         <h1><img src="https://ddragon.leagueoflegends.com/cdn/{ddragon_version}/img/champion/{header_champion}.png" alt="{header_champion}" class="viego-icon" onerror="this.style.display='none';">Ruined King's Possession Protocol</h1>
         <div class="content">
     """

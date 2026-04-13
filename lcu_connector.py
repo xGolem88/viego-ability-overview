@@ -44,6 +44,12 @@ class LCUConnector:
         data = response.json()
         return data.get("puuid")
 
+    def get_current_summoner_name(self):
+        response = self.request("/lol-summoner/v1/current-summoner")
+        response.raise_for_status()
+        data = response.json()
+        return data.get("displayName") or data.get("gameName")
+
     def refresh(self):
         lock = self.read_lockfile()
         self.port = lock["port"]
@@ -52,12 +58,43 @@ class LCUConnector:
     def request(self, endpoint):
         url = f"https://127.0.0.1:{self.port}{endpoint}"
         return requests.get(url, headers=self.headers, verify=False)
+
+    def post(self, endpoint, payload=None):
+        url = f"https://127.0.0.1:{self.port}{endpoint}"
+        return requests.post(url, headers=self.headers, json=payload or {}, verify=False)
+
+    def live_client_request(self, endpoint):
+        # Live Client Data API is always served on 2999, not the LCU lockfile port.
+        url = f"https://127.0.0.1:2999{endpoint}"
+        return requests.get(url, verify=False)
+
+    def replay_api_get(self, endpoint):
+        url = f"https://127.0.0.1:2999{endpoint}"
+        return requests.get(url, verify=False)
+
+    def replay_api_post(self, endpoint, payload=None):
+        url = f"https://127.0.0.1:2999{endpoint}"
+        return requests.post(url, json=payload or {}, verify=False)
     
     def get_phase(self):
         return self.request("/lol-gameflow/v1/gameflow-phase").json()
     
     def get_session_data(self):
         return self.request("/lol-gameflow/v1/session").json()
+
+    def get_live_events(self):
+        response = self.live_client_request("/liveclientdata/eventdata")
+        response.raise_for_status()
+        return response.json()
+
+    def download_replay(self, game_id):
+        response = self.post(f"/lol-replays/v1/rofls/{game_id}/download")
+        # Different client versions can respond with 200/201/204 for accepted requests.
+        return response.status_code in (200, 201, 204), response.status_code, response.text
+
+    def open_replay(self, game_id):
+        response = self.post(f"/lol-replays/v1/rofls/{game_id}/watch")
+        return response.status_code in (200, 201, 204), response.status_code, response.text
     
     def get_latest_champion_data(self, ddragon_version="16.7.1"):
         # Get latest champion list from DDragon
@@ -80,3 +117,36 @@ class TestLCUConnector:
         with open('last_match_cache/championFull.json', 'r', encoding="utf-8") as f:
             champion_data = json.load(f)
         return champion_data
+
+    def get_current_summoner_name(self):
+        # Fallback value for tests when no local live-client endpoint exists.
+        return "TestPlayer"
+
+    def get_live_events(self):
+        return {"Events": []}
+
+    def download_replay(self, game_id):
+        # In test mode, report success without making external calls.
+        return True, 200, f"Test mode replay download simulated for game {game_id}"
+
+    def open_replay(self, game_id):
+        return True, 200, f"Test mode replay open simulated for game {game_id}"
+
+    def replay_api_get(self, endpoint):
+        class _MockResponse:
+            status_code = 200
+
+            @staticmethod
+            def json():
+                if endpoint == "/replay/recording":
+                    return {"recording": False}
+                return {"processID": 1}
+
+        return _MockResponse()
+
+    def replay_api_post(self, endpoint, payload=None):
+        class _MockResponse:
+            status_code = 200
+            text = "ok"
+
+        return _MockResponse()
